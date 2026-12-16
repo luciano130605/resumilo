@@ -588,7 +588,7 @@ function Results({ game, round, isHost, hostName, me, go, err, onNext }: {
     <div className="full">
       <div className="band"><div className="wrap">
         <div className="topbar"><button onClick={() => go("/")}>‹ Inicio</button><span>Ronda {round.n} de {game.settings.rounds}</span></div>
-        <h2 style={{ marginTop: 12 }}>{finished ? `¡Ganó ${board[0]?.name}!` : "Resultados de la ronda"}</h2>
+        <h2 style={{ marginTop: 12 }}>{!finished ? "Resultados de la ronda" : board.length > 1 && board[1].score === board[0]?.score ? (board[0].score === 0 ? "Nadie sumó puntos" : "¡Empate!") : `¡Ganó ${board[0]?.name}!`}</h2>
         <p className="lead">{round.topic.tema}</p>
       </div></div>
       <main><div className="wrap">
