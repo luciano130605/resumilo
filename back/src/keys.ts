@@ -16,7 +16,8 @@ const master = Buffer.from(crypto.hkdfSync("sha256", env.keysSecret || env.authS
 export function providerOf(key: string): Provider | null {
   if (/^sk-ant-[\w-]{20,}$/.test(key)) return "claude";
   if (/^sk-[\w-]{20,}$/.test(key)) return "gpt";
-  if (/^AIza[\w-]{30,}$/.test(key)) return "gemini";
+  // Google AI Studio da claves AIza… (viejas) o AQ.… (las nuevas).
+  if (/^AIza[\w-]{30,}$/.test(key) || /^AQ\.[\w.-]{20,}$/.test(key)) return "gemini";
   return null;
 }
 
@@ -63,5 +64,5 @@ export async function check(c: Cred): Promise<"ok" | "invalid" | "unknown"> {
 // Para los logs: nunca imprimir una clave, ni siquiera enmascarada.
 export function safeErr(e: unknown) {
   const m = e instanceof Error ? `${(e as any).status ?? ""} ${e.message}`.trim() : String(e);
-  return m.replace(/sk-[\w*.-]+/g, "sk-…").slice(0, 300);
+  return m.replace(/sk-[\w*.-]+/g, "sk-…").replace(/AIza[\w-]+/g, "AIza…").replace(/AQ\.[\w.-]+/g, "AQ.…").slice(0, 300);
 }

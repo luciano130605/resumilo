@@ -345,7 +345,7 @@ function KeyCard({ game, onSaved }: { game: GameView; onSaved: (g: GameView) => 
       <label className="lbl" htmlFor="ak">Clave de IA de la partida</label>
       {err && <div className="err" role="alert">{err}</div>}
       <input id="ak" className="field" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} value={key}
-        onChange={(e) => setKey(e.target.value)} placeholder="sk-…, sk-ant-… o AIza…" />
+        onChange={(e) => setKey(e.target.value)} placeholder="sk-…, sk-ant-…, AIza… o AQ.…" />
       <button className="big" disabled={busy || key.trim().length < 20}>{busy ? "Comprobando…" : "Guardar clave"}</button>
       <p className="note">De OpenAI, Anthropic o Gemini. Se guarda cifrada, nadie de la partida la ve y se borra sola al terminar o a las 6 horas. Las rondas gastan de tu saldo.</p>
     </form>

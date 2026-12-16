@@ -190,13 +190,13 @@ gamesRouter.post("/:code/key", async (req, res) => {
   const parsed = z.object({ key: z.string().trim().min(20).max(300) }).safeParse(req.body);
   const key = parsed.success ? parsed.data.key : "";
   const provider = providerOf(key);
-  if (!provider) return res.status(400).json({ error: "Eso no parece una clave de OpenAI (sk-…), Anthropic (sk-ant-…) ni Gemini (AIza…)." });
+  if (!provider) return res.status(400).json({ error: "Eso no tiene forma de clave de IA. Tiene que empezar con sk- (OpenAI), sk-ant- (Anthropic), o AIza o AQ. (Gemini, de Google AI Studio). Fijate de copiarla entera, sin espacios." });
   const g = await load(req.params.code);
   if (!g) return res.status(404).json({ error: "No existe esa partida." });
   if (g.hostId !== uid(req)) return res.status(403).json({ error: "Solo quien creó la partida carga la clave." });
   if (g.status === "finished") return res.status(409).json({ error: "La partida ya terminó." });
   const ok = await check({ provider, key });
-  if (ok === "invalid") return res.status(400).json({ error: "La clave no es válida. Revisala y probá de nuevo." });
+  if (ok === "invalid") return res.status(400).json({ error: provider === "gemini" ? "Google rechazó la clave. Revisá que sea de Google AI Studio, esté activa y la hayas copiado entera." : "La clave no es válida. Revisala y probá de nuevo." });
   if (ok === "unknown") return res.status(502).json({ error: "No pudimos comprobar la clave. Probá de nuevo en un rato." });
   await col.games().updateOne({ code: g.code }, { $set: { aiKey: seal(key, provider, g.code), updatedAt: new Date() }, $unset: { topicError: "" } });
   const fresh = await load(g.code);
