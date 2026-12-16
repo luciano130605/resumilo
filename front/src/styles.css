@@ -109,3 +109,11 @@ background-image:repeating-linear-gradient(180deg,transparent 0 26.2px,var(--lin
 .me{text-align:center;font-size:14px;margin:22px 0 8px}
 .me .link{min-height:44px}
 .keyok{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.grow-wrap{display:flex;gap:8px;align-items:stretch}
+.grow-wrap .grow{flex:1}
+.del{background:var(--bg);color:var(--red);border-radius:14px;padding:0 14px;min-height:56px;font-weight:600}
+.krow{display:grid;gap:8px;padding:12px 14px;border-radius:14px;background:var(--bg)}
+.krow small{display:block;color:var(--soft);font-weight:400}
+.kact{display:flex;gap:14px}
+.kact .link{min-height:44px}
+.mono{font-family:ui-monospace,Menlo,monospace;font-size:14px}

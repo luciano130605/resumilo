@@ -4,7 +4,7 @@ import { z } from "zod";
 import { col, type Game, type Round, type Result } from "./db.js";
 import { requireUser, type AuthedRequest } from "./auth.js";
 import { makeTopic, grade, AiError } from "./ai.js";
-import { providerOf, seal, open, check, safeErr } from "./keys.js";
+import { providerOf, seal, open, openProfile, check, safeErr, type Provider } from "./keys.js";
 
 const MAX_PLAYERS = 8;
 const GRACE_MS = 20_000;
@@ -145,7 +145,7 @@ gamesRouter.post("/", async (req, res) => {
 gamesRouter.get("/", async (req, res) => {
   const games = await col.games().find({ "players.userId": uid(req) }).sort({ updatedAt: -1 }).limit(20).toArray();
   res.json({ games: games.map((g) => ({
-    code: g.code, status: g.status, round: g.rounds.length, rounds: g.settings.rounds,
+    code: g.code, status: g.status, round: g.rounds.length, rounds: g.settings.rounds, mine: g.hostId === uid(req),
     players: g.players.map((p) => p.name), updatedAt: g.updatedAt,
   })) });
 });
@@ -187,8 +187,18 @@ gamesRouter.post("/:code/start", async (req, res) => {
 
 // Clave de IA de la partida: solo quien la creó la carga o la borra.
 gamesRouter.post("/:code/key", async (req, res) => {
-  const parsed = z.object({ key: z.string().trim().min(20).max(300) }).safeParse(req.body);
-  const key = parsed.success ? parsed.data.key : "";
+  // O pega una clave, o usa una guardada en su perfil (esa no pasa por el navegador).
+  const saved = z.object({ saved: z.enum(["claude", "gpt", "gemini"]) }).safeParse(req.body);
+  let key = "";
+  if (saved.success) {
+    const u = (req as unknown as AuthedRequest).user;
+    const cred = openProfile(u.keys?.[saved.data.saved as Provider], u._id.toHexString());
+    if (!cred) return res.status(404).json({ error: "No tenés esa clave guardada en tu perfil." });
+    key = cred.key;
+  } else {
+    const parsed = z.object({ key: z.string().trim().min(20).max(300) }).safeParse(req.body);
+    key = parsed.success ? parsed.data.key : "";
+  }
   const provider = providerOf(key);
   if (!provider) return res.status(400).json({ error: "Eso no tiene forma de clave de IA. Tiene que empezar con sk- (OpenAI), sk-ant- (Anthropic), o AIza o AQ. (Gemini, de Google AI Studio). Fijate de copiarla entera, sin espacios." });
   const g = await load(req.params.code);
@@ -210,6 +220,15 @@ gamesRouter.delete("/:code/key", async (req, res) => {
   await col.games().updateOne({ code: g.code }, { $unset: { aiKey: "" }, $set: { updatedAt: new Date() } });
   const fresh = await load(g.code);
   res.json({ game: view(fresh!, uid(req)) });
+});
+
+// Borrar una partida: solo quien la creó. Se va entera, con su clave.
+gamesRouter.delete("/:code", async (req, res) => {
+  const g = await load(req.params.code);
+  if (!g) return res.status(404).json({ error: "No existe esa partida." });
+  if (g.hostId !== uid(req)) return res.status(403).json({ error: "Solo quien creó la partida la puede borrar." });
+  await col.games().deleteOne({ code: g.code });
+  res.json({ ok: true });
 });
 
 // Borra las claves vencidas (6 h desde que se cargaron) aunque nadie abra la partida.

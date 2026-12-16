@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { api, ApiError, token, type GameSummary, type GameView, type Meta, type Result, type Settings, type User } from "./api";
+import { api, ApiError, token, PROVIDER_NAME, type GameSummary, type GameView, type KeysView, type Meta, type Provider, type Result, type Settings, type User } from "./api";
 import { Art } from "./Art";
 
 // --- Rutas simples: "/", "/j/CODIGO" (link para unirse) y "/p/CODIGO" (partida) ---
@@ -46,6 +46,7 @@ export function App() {
 
   const m = path.match(/^\/([jp])\/([A-Za-z0-9]{6})$/);
   if (m) return <GameScreen key={m[2]} code={m[2].toUpperCase()} autoJoin={m[1] === "j"} user={user} go={go} />;
+  if (path === "/claves") return <Keys user={user} go={go} />;
   return <Home user={user} go={go} logout={logout} />;
 }
 
@@ -158,6 +159,12 @@ function Home({ user, go, logout }: { user: User; go: (p: string) => void; logou
     if (/^[A-Z0-9]{6}$/.test(c)) go(`/j/${c}`); else setErr("El código tiene 6 letras y números.");
   };
 
+  const remove = async (g: GameSummary) => {
+    if (!confirm(`¿Borrar la partida ${g.code}? Se borra para todos, con sus resultados y su clave de IA.`)) return;
+    setErr("");
+    try { await api(`/games/${g.code}`, "DELETE"); setGames((gs) => gs.filter((x) => x.code !== g.code)); }
+    catch (x) { setErr(msg(x)); }
+  };
   const status = (g: GameSummary) => g.status === "lobby" ? "En la sala" : g.status === "finished" ? "Terminada" : `Ronda ${g.round} de ${g.rounds}`;
 
   return (
@@ -192,14 +199,18 @@ function Home({ user, go, logout }: { user: User; go: (p: string) => void; logou
             <p className="lbl">Mis partidas</p>
             <div className="glist">
               {games.map((g) => (
-                <button key={g.code} className="grow" onClick={() => go(`/p/${g.code}`)}>
-                  <span>{g.players.join(", ")}<small>{status(g)} · {g.code}</small></span><span aria-hidden="true">›</span>
-                </button>
+                <div key={g.code} className="grow-wrap">
+                  <button className="grow" onClick={() => go(`/p/${g.code}`)}>
+                    <span>{g.players.join(", ")}<small>{status(g)} · {g.code}</small></span><span aria-hidden="true">›</span>
+                  </button>
+                  {g.mine && <button className="del" onClick={() => remove(g)} aria-label={`Borrar la partida ${g.code}`}>Borrar</button>}
+                </div>
               ))}
             </div>
           </section>
         )}
-        <p className="me"><button className="link" onClick={logout}>Cerrar sesión ({user.email})</button></p>
+        <p className="me"><button className="link" onClick={() => go("/claves")}>Mis claves de IA</button></p>
+        <p className="me" style={{ marginTop: 0 }}><button className="link" onClick={logout}>Cerrar sesión ({user.email})</button></p>
       </div></main>
     </>
   );
@@ -321,8 +332,90 @@ function Waiting({ title, sub, go, err, children, spin = true }: { title: string
   );
 }
 
+// --- Mis claves de IA: guardadas cifradas en el perfil; ver o cambiar pide código por mail ---
+function Keys({ user, go }: { user: User; go: (p: string) => void }) {
+  const [v, setV] = useState<KeysView | null>(null);
+  const [code, setCode] = useState("");
+  const [sent, setSent] = useState(false);
+  const [key, setKey] = useState("");
+  const [shown, setShown] = useState<Partial<Record<Provider, string>>>({});
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const [, tick] = useState(0);
+
+  useEffect(() => { api<KeysView>("/auth/keys").then(setV).catch((x) => setErr(msg(x))); }, []);
+  useEffect(() => { const t = setInterval(() => tick((n) => n + 1), 15_000); return () => clearInterval(t); }, []);
+  const open = !!v?.unlockedUntil && +new Date(v.unlockedUntil) > Date.now();
+  useEffect(() => { if (!open) setShown({}); }, [open]);
+
+  const run = async (f: () => Promise<void>) => {
+    setBusy(true); setErr("");
+    try { await f(); } catch (x) { setErr(msg(x)); } finally { setBusy(false); }
+  };
+  const ask = () => run(async () => { await api("/auth/keys/code", "POST"); setSent(true); });
+  const unlock = (e: React.FormEvent) => { e.preventDefault(); run(async () => { setV(await api<KeysView>("/auth/keys/unlock", "POST", { code })); setCode(""); setSent(false); }); };
+  const lock = () => run(async () => { setV(await api<KeysView>("/auth/keys/lock", "POST")); });
+  const save = (e: React.FormEvent) => { e.preventDefault(); run(async () => { setV(await api<KeysView>("/auth/keys", "PUT", { key: key.trim() })); setKey(""); }); };
+  const reveal = (p: Provider) => run(async () => { const r = await api<{ key: string }>(`/auth/keys/${p}/reveal`, "POST"); setShown((s) => ({ ...s, [p]: r.key })); });
+  const remove = (p: Provider) => {
+    if (!confirm(`¿Borrar tu clave de ${PROVIDER_NAME[p]} del perfil? Las partidas que ya la usan no cambian.`)) return;
+    run(async () => { setV(await api<KeysView>(`/auth/keys/${p}`, "DELETE")); });
+  };
+
+  return (
+    <Band title="Mis claves de IA" sub="Guardalas una vez y usalas en tus partidas sin volver a pegarlas." go={go}>
+      {err && <div className="err" role="alert">{err}</div>}
+      {!v ? <div className="card" style={{ textAlign: "center" }}><div className="spin" /></div> : <>
+        <section className="card">
+          <p className="lbl">Guardadas</p>
+          {v.keys.length === 0 && <p className="note" style={{ marginTop: 0 }}>Todavía no guardaste ninguna.</p>}
+          <div className="glist">
+            {v.keys.map((k) => (
+              <div key={k.provider} className="krow">
+                <div className="keyok"><span>{PROVIDER_NAME[k.provider]}<small>{shown[k.provider] ? "" : `Termina en …${k.hint}`}</small></span>
+                  <span className="kact">
+                    {open && (shown[k.provider]
+                      ? <button className="link" onClick={() => setShown((s) => ({ ...s, [k.provider]: undefined }))}>Ocultar</button>
+                      : <button className="link" disabled={busy} onClick={() => reveal(k.provider)}>Ver</button>)}
+                    <button className="link" disabled={busy} onClick={() => remove(k.provider)}>Borrar</button>
+                  </span></div>
+                {shown[k.provider] && <input className="field mono" readOnly value={shown[k.provider]} onFocus={(e) => e.target.select()} aria-label={`Clave de ${PROVIDER_NAME[k.provider]}`} />}
+              </div>
+            ))}
+          </div>
+        </section>
+
+        {open ? (
+          <form className="card stack" autoComplete="off" onSubmit={save}>
+            <label className="lbl" htmlFor="nk">Guardar o cambiar una clave</label>
+            <input id="nk" className="field" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} value={key}
+              onChange={(e) => setKey(e.target.value)} placeholder="sk-…, sk-ant-…, AIza… o AQ.…" />
+            <button className="big" disabled={busy || key.trim().length < 20}>{busy ? "Comprobando…" : "Guardar en mi perfil"}</button>
+            <p className="note">Si ya tenés una de ese proveedor, la reemplaza. Podés ver y cambiar claves hasta las {new Date(v.unlockedUntil!).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}. <button type="button" className="link" onClick={lock}>Bloquear ahora</button></p>
+          </form>
+        ) : sent ? (
+          <form className="card stack" onSubmit={unlock}>
+            <label className="lbl" htmlFor="kc">Código que te mandamos a {user.email}</label>
+            <input id="kc" className="field code-in" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ""))} />
+            <button className="big" disabled={busy || code.length !== 6}>{busy ? "Comprobando…" : "Desbloquear"}</button>
+            <button type="button" className="link" onClick={ask} disabled={busy}>Mandar otro código</button>
+          </form>
+        ) : (
+          <section className="card stack">
+            <p className="note" style={{ marginTop: 0 }}>Para guardar, ver o cambiar una clave te mandamos un código a {user.email}. Usarlas en una partida no pide código.</p>
+            <button className="big" onClick={ask} disabled={busy}>{busy ? "Mandando…" : "Mandarme el código"}</button>
+          </section>
+        )}
+        <p className="note">Se guardan cifradas y nunca se muestran a otros jugadores. Al usarla en una partida, la clave se copia dentro del servidor y no pasa por tu navegador.</p>
+      </>}
+    </Band>
+  );
+}
+
 function KeyCard({ game, onSaved }: { game: GameView; onSaved: (g: GameView) => void }) {
   const [key, setKey] = useState("");
+  const [saved, setSaved] = useState<KeysView["keys"]>([]);
+  useEffect(() => { api<KeysView>("/auth/keys").then((r) => setSaved(r.keys)).catch(() => {}); }, []);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState("");
   const call = async (method: string, body?: unknown) => {
@@ -334,7 +427,7 @@ function KeyCard({ game, onSaved }: { game: GameView; onSaved: (g: GameView) => 
   if (game.aiKey) return (
     <section className="card">
       <p className="lbl">Clave de IA de la partida</p>
-      <div className="keyok"><span>Cargada: {{ claude: "Claude (Anthropic)", gpt: "GPT (OpenAI)", gemini: "Gemini (Google)" }[game.aiKey.provider]}</span>
+      <div className="keyok"><span>Cargada: {PROVIDER_NAME[game.aiKey.provider]}</span>
         <button className="link" disabled={busy} onClick={() => call("DELETE")}>Borrar</button></div>
       {err && <p className="warn">{err}</p>}
       <p className="note">Solo la usa esta partida. Se borra sola al terminar o a las 6 horas.</p>
@@ -344,6 +437,11 @@ function KeyCard({ game, onSaved }: { game: GameView; onSaved: (g: GameView) => 
     <form className="card stack" autoComplete="off" onSubmit={(e) => { e.preventDefault(); call("POST", { key: key.trim() }); }}>
       <label className="lbl" htmlFor="ak">Clave de IA de la partida</label>
       {err && <div className="err" role="alert">{err}</div>}
+      {saved.length > 0 && <>
+        {saved.map((k) => <button type="button" key={k.provider} className="big" disabled={busy} onClick={() => call("POST", { saved: k.provider })}>
+          {busy ? "Comprobando…" : `Usar mi clave de ${PROVIDER_NAME[k.provider].split(" ")[0]} (…${k.hint})`}</button>)}
+        <p className="note" style={{ marginTop: 0 }}>Sale de tu perfil y se copia a la partida dentro del servidor. O pegá otra:</p>
+      </>}
       <input id="ak" className="field" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} value={key}
         onChange={(e) => setKey(e.target.value)} placeholder="sk-…, sk-ant-…, AIza… o AQ.…" />
       <button className="big" disabled={busy || key.trim().length < 20}>{busy ? "Comprobando…" : "Guardar clave"}</button>

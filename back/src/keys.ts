@@ -7,6 +7,8 @@ import { env } from "./env.js";
 // solo en el servidor, atadas al código de la partida, y nunca se devuelven al navegador.
 export type Provider = "claude" | "gpt" | "gemini";
 export type StoredKey = { provider: Provider; iv: string; tag: string; data: string; expiresAt: Date };
+// Clave guardada en el perfil: misma cifra, atada al id del usuario y sin vencimiento.
+export type ProfileKey = { provider: Provider; iv: string; tag: string; data: string; hint: string; savedAt: Date };
 export type Cred = { provider: Provider; key: string };
 
 export const KEY_TTL_MS = 6 * 60 * 60_000;
@@ -39,6 +41,15 @@ export function open(k: StoredKey | undefined, code: string): Cred | null {
   } catch {
     return null;
   }
+}
+
+export function sealProfile(key: string, provider: Provider, userId: string): ProfileKey {
+  const { iv, tag, data } = seal(key, provider, `user:${userId}`);
+  return { provider, iv, tag, data, hint: key.slice(-4), savedAt: new Date() };
+}
+
+export function openProfile(k: ProfileKey | undefined, userId: string): Cred | null {
+  return k ? open({ ...k, expiresAt: new Date(Date.now() + 60_000) }, `user:${userId}`) : null;
 }
 
 // Comprueba la clave con un pedido que no gasta saldo (listar modelos).

@@ -15,7 +15,10 @@ export type GameView = {
   code: string; hostId: string; status: "lobby" | "playing" | "finished"; settings: Settings; generating: boolean; topicError: string; aiKey: { provider: "claude" | "gpt" | "gemini" } | null;
   players: { userId: string; name: string; score: number }[]; rounds: RoundView[]; me: string; serverNow: string;
 };
-export type GameSummary = { code: string; status: GameView["status"]; round: number; rounds: number; players: string[]; updatedAt: string };
+export type GameSummary = { code: string; status: GameView["status"]; round: number; rounds: number; players: string[]; updatedAt: string; mine: boolean };
+export type Provider = "claude" | "gpt" | "gemini";
+export type KeysView = { keys: { provider: Provider; hint: string; savedAt: string }[]; unlockedUntil: string | null };
+export const PROVIDER_NAME: Record<Provider, string> = { claude: "Claude (Anthropic)", gpt: "GPT (OpenAI)", gemini: "Gemini (Google)" };
 
 export const token = {
   get: () => localStorage.getItem(KEY),

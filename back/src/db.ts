@@ -1,10 +1,10 @@
-import type { StoredKey } from "./keys.js";
+import type { StoredKey, ProfileKey, Provider } from "./keys.js";
 import { MongoClient, type Db, type ObjectId } from "mongodb";
 import { env } from "./env.js";
 
-export type User = { _id: ObjectId; email: string; name: string; createdAt: Date };
-export type LoginCode = { email: string; codeHash: string; attempts: number; expiresAt: Date; createdAt: Date };
-export type Session = { tokenHash: string; userId: ObjectId; expiresAt: Date; createdAt: Date };
+export type User = { _id: ObjectId; email: string; name: string; createdAt: Date; keys?: Partial<Record<Provider, ProfileKey>> };
+export type LoginCode = { email: string; codeHash: string; attempts: number; expiresAt: Date; createdAt: Date; purpose?: "keys" };
+export type Session = { tokenHash: string; userId: ObjectId; expiresAt: Date; createdAt: Date; keysUntil?: Date };
 
 export type Topic = { categoria: string; tema: string; texto?: string; pista?: string };
 export type Meta = { exits: number; awaySecs: number; pastes: number; bigInserts: number; keys: number };
