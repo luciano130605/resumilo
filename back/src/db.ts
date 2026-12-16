@@ -1,3 +1,4 @@
+import type { StoredKey } from "./keys.js";
 import { MongoClient, type Db, type ObjectId } from "mongodb";
 import { env } from "./env.js";
 
@@ -20,7 +21,7 @@ export type Player = { userId: string; name: string; score: number; joinedAt: Da
 export type Game = {
   _id: ObjectId; code: string; hostId: string; status: "lobby" | "playing" | "finished";
   settings: { rounds: number; mins: number; mode: "texto" | "investiga" };
-  players: Player[]; rounds: Round[]; generating: boolean; topicError?: string; createdAt: Date; updatedAt: Date;
+  players: Player[]; rounds: Round[]; generating: boolean; topicError?: string; aiKey?: StoredKey; createdAt: Date; updatedAt: Date;
 };
 
 let db: Db;

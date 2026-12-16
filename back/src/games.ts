@@ -3,7 +3,8 @@ import { Router } from "express";
 import { z } from "zod";
 import { col, type Game, type Round, type Result } from "./db.js";
 import { requireUser, type AuthedRequest } from "./auth.js";
-import { makeTopic, grade } from "./ai.js";
+import { makeTopic, grade, AiError } from "./ai.js";
+import { providerOf, seal, open, check, safeErr } from "./keys.js";
 
 const MAX_PLAYERS = 8;
 const GRACE_MS = 20_000;
@@ -24,6 +25,8 @@ function points(calidad: number, ia: number, pastes: number) {
 function view(g: Game, me: string) {
   return {
     code: g.code, hostId: g.hostId, status: g.status, settings: g.settings, generating: g.generating, topicError: g.topicError ?? "",
+    // De la clave solo se dice si hay y de qué IA es. La clave en sí nunca sale del servidor.
+    aiKey: g.aiKey && open(g.aiKey, g.code) ? { provider: g.aiKey.provider } : null,
     players: g.players.map(({ userId, name, score }) => ({ userId, name, score })),
     rounds: g.rounds.map((r) => ({
       n: r.n, topic: r.topic, grading: r.grading, results: r.results ?? null,
@@ -48,13 +51,15 @@ async function newRound(code: string) {
   );
   if (!locked) return;
   try {
-    const topic = await makeTopic(locked.settings.mode, locked.rounds.map((r) => r.topic.tema));
+    const cred = open(locked.aiKey, code);
+    if (!cred) throw new AiError({ status: "nokey" });
+    const topic = await makeTopic(cred, locked.settings.mode, locked.rounds.map((r) => r.topic.tema));
     const round: Round = { n: locked.rounds.length + 1, topic, subs: {}, grading: "none", createdAt: new Date() };
     await col.games().updateOne({ code }, { $push: { rounds: round }, $set: { generating: false, status: "playing", updatedAt: new Date() } });
   } catch (e) {
-    console.error("No se pudo generar el tema", e);
+    console.error("No se pudo generar el tema:", safeErr(e));
     // Sin esto, quien arranca la partida no ve nada y parece colgada.
-    await col.games().updateOne({ code }, { $set: { generating: false, topicError: "La IA no respondió y no salió el tema. Probá de nuevo; si sigue, revisá que la clave de IA tenga saldo." } });
+    await col.games().updateOne({ code }, { $set: { generating: false, topicError: e instanceof AiError ? e.message : "No salió el tema. Probá de nuevo." } });
   }
 }
 
@@ -81,7 +86,9 @@ async function maybeGrade(g: Game, force = false) {
   const round = locked.rounds[idx];
   const entries = locked.players.map((player) => ({ player, sub: round.subs[player.userId] }));
   try {
-    const graded = await grade(round.topic, locked.settings.mins, entries);
+    const cred = open(locked.aiKey, g.code);
+    if (!cred) throw new AiError({ status: "nokey" });
+    const graded = await grade(cred, round.topic, locked.settings.mins, entries);
     const results: Result[] = entries.map(({ player, sub }, i) => {
       const x = graded[i];
       const clamp = (v: number | undefined, max: number) => Math.max(0, Math.min(max, Number(v) || 0));
@@ -99,10 +106,12 @@ async function maybeGrade(g: Game, force = false) {
     await col.games().updateOne({ code: g.code }, {
       $set: { [`rounds.${idx}.grading`]: "done", [`rounds.${idx}.results`]: results, players,
         ...(last ? { status: "finished" as const } : {}), updatedAt: new Date() },
+      // Terminada la partida, la clave no hace más falta: se borra.
+      ...(last ? { $unset: { aiKey: "" } } : {}),
     });
   } catch (e) {
-    console.error("No se pudo corregir", e);
-    await col.games().updateOne({ code: g.code }, { $set: { [`rounds.${idx}.grading`]: "error", updatedAt: new Date() } });
+    console.error("No se pudo corregir:", safeErr(e));
+    await col.games().updateOne({ code: g.code }, { $set: { [`rounds.${idx}.grading`]: "error", topicError: e instanceof AiError ? e.message : "No se pudo corregir.", updatedAt: new Date() } });
   }
 }
 
@@ -171,9 +180,42 @@ gamesRouter.post("/:code/start", async (req, res) => {
   if (g.hostId !== uid(req)) return res.status(403).json({ error: "Solo quien creó la partida puede arrancarla." });
   if (g.status !== "lobby") return res.json({ ok: true });
   if (g.players.length < 2) return res.status(409).json({ error: "Hace falta al menos otra persona." });
+  if (!open(g.aiKey, g.code)) return res.status(409).json({ error: "Cargá la clave de IA de la partida para arrancar." });
   void newRound(g.code);
   res.json({ ok: true });
 });
+
+// Clave de IA de la partida: solo quien la creó la carga o la borra.
+gamesRouter.post("/:code/key", async (req, res) => {
+  const parsed = z.object({ key: z.string().trim().min(20).max(300) }).safeParse(req.body);
+  const key = parsed.success ? parsed.data.key : "";
+  const provider = providerOf(key);
+  if (!provider) return res.status(400).json({ error: "Eso no parece una clave de OpenAI (sk-…) ni de Anthropic (sk-ant-…)." });
+  const g = await load(req.params.code);
+  if (!g) return res.status(404).json({ error: "No existe esa partida." });
+  if (g.hostId !== uid(req)) return res.status(403).json({ error: "Solo quien creó la partida carga la clave." });
+  if (g.status === "finished") return res.status(409).json({ error: "La partida ya terminó." });
+  const ok = await check({ provider, key });
+  if (ok === "invalid") return res.status(400).json({ error: "La clave no es válida. Revisala y probá de nuevo." });
+  if (ok === "unknown") return res.status(502).json({ error: "No pudimos comprobar la clave. Probá de nuevo en un rato." });
+  await col.games().updateOne({ code: g.code }, { $set: { aiKey: seal(key, provider, g.code), updatedAt: new Date() }, $unset: { topicError: "" } });
+  const fresh = await load(g.code);
+  res.json({ game: view(fresh!, uid(req)) });
+});
+
+gamesRouter.delete("/:code/key", async (req, res) => {
+  const g = await load(req.params.code);
+  if (!g) return res.status(404).json({ error: "No existe esa partida." });
+  if (g.hostId !== uid(req)) return res.status(403).json({ error: "Solo quien creó la partida borra la clave." });
+  await col.games().updateOne({ code: g.code }, { $unset: { aiKey: "" }, $set: { updatedAt: new Date() } });
+  const fresh = await load(g.code);
+  res.json({ game: view(fresh!, uid(req)) });
+});
+
+// Borra las claves vencidas (6 h desde que se cargaron) aunque nadie abra la partida.
+export async function purgeKeys() {
+  await col.games().updateMany({ "aiKey.expiresAt": { $lt: new Date() } }, { $unset: { aiKey: "" } });
+}
 
 gamesRouter.post("/:code/next", async (req, res) => {
   const g = await load(req.params.code);
@@ -192,7 +234,7 @@ gamesRouter.post("/:code/regrade", async (req, res) => {
   if (!g) return res.status(404).json({ error: "No existe esa partida." });
   const idx = g.rounds.length - 1;
   if (g.hostId !== uid(req) || current(g)?.grading !== "error") return res.status(409).json({ error: "No hace falta." });
-  await col.games().updateOne({ code: g.code }, { $set: { [`rounds.${idx}.grading`]: "none" } });
+  await col.games().updateOne({ code: g.code }, { $set: { [`rounds.${idx}.grading`]: "none" }, $unset: { topicError: "" } });
   const fresh = await load(g.code);
   if (fresh) void maybeGrade(fresh, true);
   res.json({ ok: true });

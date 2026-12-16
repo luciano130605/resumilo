@@ -163,11 +163,12 @@ function Home({ user, go, logout }: { user: User; go: (p: string) => void; logou
   return (
     <>
       <header className="hero"><div className="wrap">
-        <div className="topbar"><span>Hola, {user.name}</span><button onClick={logout}>Salir</button></div>
-        <h1 style={{ marginTop: 14 }}><mark>Resumilo</mark></h1>
-        <p className="lead">Armá una partida y pasales el link, o entrá con el código que te pasaron.</p>
+        <h1><mark>Resumilo</mark></h1>
+        <p className="lead">Sale un tema al azar, cada uno lo resume desde su celu contra reloj y la IA corrige.</p>
+        <Art />
       </div></header>
       <main><div className="wrap">
+        <div className="me"><span>Hola, {user.name}</span><button className="link" onClick={logout}>Salir</button></div>
         {err && <div className="err" role="alert">{err}</div>}
         <form className="card stack" onSubmit={joinGo}>
           <p className="lbl">Unirme con código o link</p>
@@ -253,7 +254,11 @@ function GameScreen({ code, autoJoin, user, go }: { code: string; autoJoin: bool
   const name = (id: string) => game.players.find((p) => p.userId === id)?.name ?? "Alguien";
   const hostName = name(game.hostId);
   const shown = err || game.topicError;
-  const errBox = shown && <div className="err" role="alert">{shown}</div>;
+  const needKey = isHost && game.status !== "finished" && !game.aiKey;
+  const errBox = (shown || (needKey && game.status !== "lobby")) && <>
+    {shown && <div className="err" role="alert">{shown}</div>}
+    {needKey && game.status !== "lobby" && <KeyCard game={game} onSaved={take} />}
+  </>;
 
   if (!joined) return (
     <Band title="Te invitaron a jugar" sub={`Partida de ${hostName} · ${game.players.length} jugando`} go={go}>
@@ -262,7 +267,7 @@ function GameScreen({ code, autoJoin, user, go }: { code: string; autoJoin: bool
     </Band>
   );
 
-  if (game.status === "lobby") return <Lobby game={game} isHost={isHost} hostName={hostName} go={go} err={errBox} onStart={() => act("start")} />;
+  if (game.status === "lobby") return <Lobby game={game} isHost={isHost} hostName={hostName} go={go} err={errBox} onStart={() => act("start")} keyCard={isHost ? <KeyCard game={game} onSaved={take} /> : null} />;
 
   if (!round || game.generating) return <Waiting title="Buscando un tema…" sub="La IA está eligiendo algo para resumir." go={go} err={errBox} />;
 
@@ -316,7 +321,38 @@ function Waiting({ title, sub, go, err, children, spin = true }: { title: string
   );
 }
 
-function Lobby({ game, isHost, hostName, go, err, onStart }: { game: GameView; isHost: boolean; hostName: string; go: (p: string) => void; err: React.ReactNode; onStart: () => void }) {
+function KeyCard({ game, onSaved }: { game: GameView; onSaved: (g: GameView) => void }) {
+  const [key, setKey] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  const call = async (method: string, body?: unknown) => {
+    setBusy(true); setErr("");
+    try { const r = await api<{ game: GameView }>(`/games/${game.code}/key`, method, body); setKey(""); onSaved(r.game); }
+    catch (x) { setErr(msg(x)); }
+    finally { setBusy(false); }
+  };
+  if (game.aiKey) return (
+    <section className="card">
+      <p className="lbl">Clave de IA de la partida</p>
+      <div className="keyok"><span>Cargada: {game.aiKey.provider === "claude" ? "Claude (Anthropic)" : "GPT (OpenAI)"}</span>
+        <button className="link" disabled={busy} onClick={() => call("DELETE")}>Borrar</button></div>
+      {err && <p className="warn">{err}</p>}
+      <p className="note">Solo la usa esta partida. Se borra sola al terminar o a las 6 horas.</p>
+    </section>
+  );
+  return (
+    <form className="card stack" autoComplete="off" onSubmit={(e) => { e.preventDefault(); call("POST", { key: key.trim() }); }}>
+      <label className="lbl" htmlFor="ak">Clave de IA de la partida</label>
+      {err && <div className="err" role="alert">{err}</div>}
+      <input id="ak" className="field" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} value={key}
+        onChange={(e) => setKey(e.target.value)} placeholder="sk-… o sk-ant-…" />
+      <button className="big" disabled={busy || key.trim().length < 20}>{busy ? "Comprobando…" : "Guardar clave"}</button>
+      <p className="note">De OpenAI o de Anthropic. Se guarda cifrada, nadie de la partida la ve y se borra sola al terminar o a las 6 horas. Las rondas gastan de tu saldo.</p>
+    </form>
+  );
+}
+
+function Lobby({ game, isHost, hostName, go, err, onStart, keyCard }: { game: GameView; isHost: boolean; hostName: string; go: (p: string) => void; err: React.ReactNode; onStart: () => void; keyCard: React.ReactNode }) {
   const link = `${location.origin}/j/${game.code}`;
   const [copied, setCopied] = useState(false);
   const share = async () => {
@@ -337,9 +373,10 @@ function Lobby({ game, isHost, hostName, go, err, onStart }: { game: GameView; i
         <p className="lbl">Jugadores ({game.players.length}/8)</p>
         {game.players.map((p) => <div className="pl" key={p.userId}><span><span className="dot on" />{p.name}</span>{p.userId === game.hostId && <small>arma la partida</small>}</div>)}
       </section>
+      {keyCard}
       {isHost
-        ? <button className="big" disabled={game.players.length < 2 || game.generating} onClick={onStart}>{game.players.length < 2 ? "Esperando que alguien se sume" : game.generating ? "Buscando un tema…" : "Arrancar"}</button>
-        : <p className="note" style={{ textAlign: "center" }}>Cuando estén todos, {hostName} arranca la partida.</p>}
+        ? <button className="big" disabled={game.players.length < 2 || game.generating || !game.aiKey} onClick={onStart}>{game.players.length < 2 ? "Esperando que alguien se sume" : !game.aiKey ? "Falta la clave de IA" : game.generating ? "Buscando un tema…" : "Arrancar"}</button>
+        : <p className="note" style={{ textAlign: "center" }}>{game.aiKey ? `Juegan con la clave de IA de ${hostName}. Cuando estén todos, arranca la partida.` : `Esperando que ${hostName} cargue la clave de IA de la partida.`}</p>}
     </Band>
   );
 }

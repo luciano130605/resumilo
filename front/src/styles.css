@@ -105,3 +105,7 @@ background-image:repeating-linear-gradient(180deg,transparent 0 26.2px,var(--lin
 .dot.on{background:var(--ok)}
 .topbar{display:flex;justify-content:space-between;align-items:center;gap:10px;font-size:14px;opacity:.9}
 .topbar button{min-height:36px;padding:0 12px;background:rgba(255,255,255,.16);color:#fff;font-size:14px}
+
+.me{display:flex;justify-content:space-between;align-items:center;font-size:15px;color:var(--soft);margin:0 2px 12px}
+.me .link{min-height:44px}
+.keyok{display:flex;justify-content:space-between;align-items:center;gap:10px}
