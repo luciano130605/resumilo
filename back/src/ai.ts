@@ -12,7 +12,7 @@ type Effort = "low" | "medium" | "high";
 // Cada partida usa la clave que cargó quien la creó. Los clientes se crean por pedido
 // y no se guardan, así una clave no queda en memoria más de lo necesario.
 async function askClaude<T extends z.ZodType>(key: string, schema: T, prompt: string, effort: Effort) {
-  const claude = new Anthropic({ apiKey: key, maxRetries: 1 });
+  const claude = new Anthropic({ apiKey: key, maxRetries: 1, timeout: 180_000 });
   // Si Claude rechaza un pedido, la API reintenta sola con otro modelo.
   const res = await claude.beta.messages.parse({
     model: env.model,
@@ -27,7 +27,7 @@ async function askClaude<T extends z.ZodType>(key: string, schema: T, prompt: st
 }
 
 async function askGpt<T extends z.ZodType>(key: string, schema: T, prompt: string, effort: Effort) {
-  const gpt = new OpenAI({ apiKey: key, maxRetries: 1 });
+  const gpt = new OpenAI({ apiKey: key, maxRetries: 1, timeout: 180_000 });
   const res = await gpt.responses.parse({
     model: env.openaiModel,
     reasoning: { effort },
@@ -38,17 +38,38 @@ async function askGpt<T extends z.ZodType>(key: string, schema: T, prompt: strin
   return res.output_parsed as z.infer<T>;
 }
 
-// Gemini por REST: pide JSON con el esquema de zod y lo valida al volver.
+// Si el modelo principal de Gemini está saturado (503) o tarda demasiado, prueba con otros Flash.
+const GEMINI_BACKUPS = ["gemini-3.6-flash", "gemini-3.5-flash-lite"];
+
 async function askGemini<T extends z.ZodType>(key: string, schema: T, prompt: string) {
+  const models = [...new Set([env.geminiModel, ...GEMINI_BACKUPS])];
+  let last: unknown;
+  for (const model of models) {
+    try {
+      return await askGeminiModel(model, key, schema, prompt);
+    } catch (e) {
+      last = e;
+      const st = (e as any)?.status;
+      const name = (e as any)?.name;
+      const retry = st === 500 || st === 503 || st === 504 || name === "TimeoutError" || name === "AbortError" || st === "empty";
+      if (!retry) throw e;
+      console.error(`Gemini ${model} no respondió, pruebo otro:`, safeErr(e));
+    }
+  }
+  throw last;
+}
+
+// Gemini por REST: pide JSON con el esquema de zod y lo valida al volver.
+async function askGeminiModel<T extends z.ZodType>(model: string, key: string, schema: T, prompt: string) {
   const { $schema: _drop, ...jsonSchema } = z.toJSONSchema(schema) as Record<string, unknown>;
-  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent`, {
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent`, {
     method: "POST",
     headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
     body: JSON.stringify({
       contents: [{ role: "user", parts: [{ text: prompt }] }],
       generationConfig: { responseMimeType: "application/json", responseJsonSchema: jsonSchema },
     }),
-    signal: AbortSignal.timeout(120_000),
+    signal: AbortSignal.timeout(75_000),
   });
   const data: any = await r.json().catch(() => ({}));
   if (!r.ok) {
@@ -56,8 +77,10 @@ async function askGemini<T extends z.ZodType>(key: string, schema: T, prompt: st
     throw Object.assign(new Error(`Gemini ${r.status}: ${data?.error?.message ?? ""}`), { status: bad ? 401 : r.status });
   }
   const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p?.text ?? "").join("");
-  const parsed = schema.safeParse(JSON.parse(text || "null"));
-  if (!parsed.success) throw new Error(`Gemini sin respuesta útil (${data?.candidates?.[0]?.finishReason ?? "?"})`);
+  let json: unknown = null;
+  try { json = JSON.parse(text || "null"); } catch { /* respuesta cortada */ }
+  const parsed = schema.safeParse(json);
+  if (!parsed.success) throw Object.assign(new Error(`Gemini sin respuesta útil (${data?.candidates?.[0]?.finishReason ?? "?"})`), { status: "empty" });
   return parsed.data as z.infer<T>;
 }
 

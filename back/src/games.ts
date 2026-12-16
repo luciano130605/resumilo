@@ -63,7 +63,7 @@ async function newRound(code: string) {
   }
 }
 
-const STUCK_MS = 4 * 60_000;
+const STUCK_MS = 8 * 60_000;
 
 // Cuando todos entregaron (o se les venció el tiempo), corrige una sola vez.
 async function maybeGrade(g: Game, force = false) {
