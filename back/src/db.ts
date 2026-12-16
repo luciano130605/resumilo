@@ -15,7 +15,7 @@ export type Result = {
 };
 export type Round = {
   n: number; topic: Topic; subs: Record<string, Sub>;
-  grading: "none" | "running" | "done" | "error"; results?: Result[]; createdAt: Date;
+  grading: "none" | "running" | "done" | "error"; gradingAt?: Date; results?: Result[]; createdAt: Date;
 };
 export type Player = { userId: string; name: string; score: number; joinedAt: Date };
 export type Game = {

@@ -63,11 +63,16 @@ async function newRound(code: string) {
   }
 }
 
+const STUCK_MS = 4 * 60_000;
+
 // Cuando todos entregaron (o se les venció el tiempo), corrige una sola vez.
 async function maybeGrade(g: Game, force = false) {
   const r = current(g);
-  if (!r || r.grading !== "none") return;
+  if (!r) return;
   const now = Date.now();
+  // Si el servidor se reinició a mitad de una corrección, la ronda quedaba "corrigiendo" para siempre.
+  const stuck = r.grading === "running" && (!r.gradingAt || now - +r.gradingAt > STUCK_MS);
+  if (r.grading !== "none" && !stuck) return;
   // Quien entró con la ronda empezada, o nunca abrió el tema, no frena la corrección para siempre.
   const idleLimit = +r.createdAt + g.settings.mins * 60_000 + 90_000;
   const allDone = g.players.every((p) => {
@@ -75,11 +80,17 @@ async function maybeGrade(g: Game, force = false) {
     if (!s) return +p.joinedAt > +r.createdAt || now > idleLimit;
     return s.submittedAt || +s.deadline + GRACE_MS < now;
   });
-  if (!allDone && !force) return;
+  if (!allDone && !force && !stuck) return;
   const idx = g.rounds.length - 1;
+  const lock = stuck
+    ? { code: g.code, [`rounds.${idx}.grading`]: "running", $or: [
+        { [`rounds.${idx}.gradingAt`]: { $exists: false } },
+        { [`rounds.${idx}.gradingAt`]: { $lt: new Date(now - STUCK_MS) } },
+      ] }
+    : { code: g.code, [`rounds.${idx}.grading`]: "none" };
   const locked = await col.games().findOneAndUpdate(
-    { code: g.code, [`rounds.${idx}.grading`]: "none" },
-    { $set: { [`rounds.${idx}.grading`]: "running", updatedAt: new Date() } },
+    lock,
+    { $set: { [`rounds.${idx}.grading`]: "running", [`rounds.${idx}.gradingAt`]: new Date(), updatedAt: new Date() } },
     { returnDocument: "after" },
   );
   if (!locked) return;
