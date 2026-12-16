@@ -168,7 +168,6 @@ function Home({ user, go, logout }: { user: User; go: (p: string) => void; logou
         <Art />
       </div></header>
       <main><div className="wrap">
-        <div className="me"><span>Hola, {user.name}</span><button className="link" onClick={logout}>Salir</button></div>
         {err && <div className="err" role="alert">{err}</div>}
         <form className="card stack" onSubmit={joinGo}>
           <p className="lbl">Unirme con código o link</p>
@@ -200,6 +199,7 @@ function Home({ user, go, logout }: { user: User; go: (p: string) => void; logou
             </div>
           </section>
         )}
+        <p className="me"><button className="link" onClick={logout}>Cerrar sesión ({user.email})</button></p>
       </div></main>
     </>
   );
