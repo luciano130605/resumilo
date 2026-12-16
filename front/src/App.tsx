@@ -391,7 +391,7 @@ function Keys({ user, go }: { user: User; go: (p: string) => void }) {
             <input id="nk" className="field" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} value={key}
               onChange={(e) => setKey(e.target.value)} placeholder="sk-…, sk-ant-…, AIza… o AQ.…" />
             <button className="big" disabled={busy || key.trim().length < 20}>{busy ? "Comprobando…" : "Guardar en mi perfil"}</button>
-            <p className="note">Si ya tenés una de ese proveedor, la reemplaza. Podés ver y cambiar claves hasta las {new Date(v.unlockedUntil!).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit" })}. <button type="button" className="link" onClick={lock}>Bloquear ahora</button></p>
+            <p className="note">Si ya tenés una de ese proveedor, la reemplaza. Podés ver y cambiar claves hasta las {new Date(v.unlockedUntil!).toLocaleTimeString("es-AR", { hour: "2-digit", minute: "2-digit", hour12: false })}. <button type="button" className="link" onClick={lock}>Bloquear ahora</button></p>
           </form>
         ) : sent ? (
           <form className="card stack" onSubmit={unlock}>
