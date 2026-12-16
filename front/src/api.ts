@@ -12,7 +12,7 @@ export type Result = {
 export type RoundView = { n: number; topic: Topic; grading: "none" | "running" | "done" | "error"; results: Result[] | null; subs: Record<string, SubView> };
 export type Settings = { rounds: number; mins: number; mode: "texto" | "investiga" };
 export type GameView = {
-  code: string; hostId: string; status: "lobby" | "playing" | "finished"; settings: Settings; generating: boolean;
+  code: string; hostId: string; status: "lobby" | "playing" | "finished"; settings: Settings; generating: boolean; topicError: string;
   players: { userId: string; name: string; score: number }[]; rounds: RoundView[]; me: string; serverNow: string;
 };
 export type GameSummary = { code: string; status: GameView["status"]; round: number; rounds: number; players: string[]; updatedAt: string };

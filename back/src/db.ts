@@ -20,7 +20,7 @@ export type Player = { userId: string; name: string; score: number; joinedAt: Da
 export type Game = {
   _id: ObjectId; code: string; hostId: string; status: "lobby" | "playing" | "finished";
   settings: { rounds: number; mins: number; mode: "texto" | "investiga" };
-  players: Player[]; rounds: Round[]; generating: boolean; createdAt: Date; updatedAt: Date;
+  players: Player[]; rounds: Round[]; generating: boolean; topicError?: string; createdAt: Date; updatedAt: Date;
 };
 
 let db: Db;

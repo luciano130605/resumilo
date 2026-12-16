@@ -78,7 +78,7 @@ function Login({ onDone, joining }: { onDone: (u: User) => void; joining: boolea
     <>
       <header className="hero"><div className="wrap">
         <h1><mark>Resumilo</mark></h1>
-        <p className="lead">{joining ? "Te invitaron a una partida. Entrá con tu mail y te sumamos." : "Sale un tema al azar, cada uno lo resume desde su celu contra reloj y Claude corrige."}</p>
+        <p className="lead">{joining ? "Te invitaron a una partida. Entrá con tu mail y te sumamos." : "Sale un tema al azar, cada uno lo resume desde su celu contra reloj y la IA corrige."}</p>
         <Art />
       </div></header>
       <main><div className="wrap">
@@ -184,7 +184,7 @@ function Home({ user, go, logout }: { user: User; go: (p: string) => void; logou
           <p className="lbl">Tiempo para escribir</p>
           <Seg value={settings.mins} onChange={(mins) => setSettings({ ...settings, mins })} opts={[[2, "2 min"], [3, "3 min"], [5, "5 min"]]} />
           <button className="big" onClick={create} disabled={busy}>{busy ? "Creando…" : "Crear partida"}</button>
-          <p className="note">Se vale buscar en Google. Usar una IA, no. Pegar texto está bloqueado y Claude estima si un resumen parece de IA, pero es una estimación, no una prueba.</p>
+          <p className="note">Se vale buscar en Google. Usar una IA, no. Pegar texto está bloqueado y la IA estima si un resumen parece de IA, pero es una estimación, no una prueba.</p>
         </section>
 
         {games.length > 0 && (
@@ -252,7 +252,8 @@ function GameScreen({ code, autoJoin, user, go }: { code: string; autoJoin: bool
   const round = game.rounds[game.rounds.length - 1];
   const name = (id: string) => game.players.find((p) => p.userId === id)?.name ?? "Alguien";
   const hostName = name(game.hostId);
-  const errBox = err && <div className="err" role="alert">{err}</div>;
+  const shown = err || game.topicError;
+  const errBox = shown && <div className="err" role="alert">{shown}</div>;
 
   if (!joined) return (
     <Band title="Te invitaron a jugar" sub={`Partida de ${hostName} · ${game.players.length} jugando`} go={go}>
@@ -263,7 +264,7 @@ function GameScreen({ code, autoJoin, user, go }: { code: string; autoJoin: bool
 
   if (game.status === "lobby") return <Lobby game={game} isHost={isHost} hostName={hostName} go={go} err={errBox} onStart={() => act("start")} />;
 
-  if (!round || game.generating) return <Waiting title="Buscando un tema…" sub="Claude está eligiendo algo para resumir." go={go} err={errBox} />;
+  if (!round || game.generating) return <Waiting title="Buscando un tema…" sub="La IA está eligiendo algo para resumir." go={go} err={errBox} />;
 
   const mine = round.subs[user.id];
   const now = Date.now() + offset;
@@ -283,7 +284,7 @@ function GameScreen({ code, autoJoin, user, go }: { code: string; autoJoin: bool
     );
   }
 
-  if (round.grading === "running") return <Waiting title="Claude está corrigiendo…" sub="Lee todos los resúmenes y estima si alguno parece de IA." go={go} err={errBox} />;
+  if (round.grading === "running") return <Waiting title="La IA está corrigiendo…" sub="Lee todos los resúmenes y estima si alguno parece de IA." go={go} err={errBox} />;
 
   if (round.grading === "error") return (
     <Waiting title="No se pudo corregir" sub={isHost ? "Pasa a veces. Probá de nuevo." : `Esperá que ${hostName} lo reintente.`} go={go} err={errBox} spin={false}>
@@ -337,7 +338,7 @@ function Lobby({ game, isHost, hostName, go, err, onStart }: { game: GameView; i
         {game.players.map((p) => <div className="pl" key={p.userId}><span><span className="dot on" />{p.name}</span>{p.userId === game.hostId && <small>arma la partida</small>}</div>)}
       </section>
       {isHost
-        ? <button className="big" disabled={game.players.length < 2} onClick={onStart}>{game.players.length < 2 ? "Esperando que alguien se sume" : "Arrancar"}</button>
+        ? <button className="big" disabled={game.players.length < 2 || game.generating} onClick={onStart}>{game.players.length < 2 ? "Esperando que alguien se sume" : game.generating ? "Buscando un tema…" : "Arrancar"}</button>
         : <p className="note" style={{ textAlign: "center" }}>Cuando estén todos, {hostName} arranca la partida.</p>}
     </Band>
   );
@@ -489,7 +490,7 @@ function Results({ game, round, isHost, hostName, me, go, err, onNext }: {
             );
           })}
         </div>
-        <p className="note">"Parece IA" es una estimación de Claude, no una prueba.</p>
+        <p className="note">"Parece IA" es una estimación de la IA, no una prueba.</p>
       </div></main>
       <div className="foot"><div className="wrap">
         {finished ? <button className="big" onClick={() => go("/")}>Volver al inicio</button>

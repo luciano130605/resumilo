@@ -23,7 +23,7 @@ function points(calidad: number, ia: number, pastes: number) {
 // Lo que ve cada jugador: los textos ajenos se muestran recién cuando la ronda está corregida.
 function view(g: Game, me: string) {
   return {
-    code: g.code, hostId: g.hostId, status: g.status, settings: g.settings, generating: g.generating,
+    code: g.code, hostId: g.hostId, status: g.status, settings: g.settings, generating: g.generating, topicError: g.topicError ?? "",
     players: g.players.map(({ userId, name, score }) => ({ userId, name, score })),
     rounds: g.rounds.map((r) => ({
       n: r.n, topic: r.topic, grading: r.grading, results: r.results ?? null,
@@ -43,7 +43,7 @@ async function load(code: string) {
 async function newRound(code: string) {
   const locked = await col.games().findOneAndUpdate(
     { code, generating: false },
-    { $set: { generating: true, updatedAt: new Date() } },
+    { $set: { generating: true, updatedAt: new Date() }, $unset: { topicError: "" } },
     { returnDocument: "after" },
   );
   if (!locked) return;
@@ -53,7 +53,8 @@ async function newRound(code: string) {
     await col.games().updateOne({ code }, { $push: { rounds: round }, $set: { generating: false, status: "playing", updatedAt: new Date() } });
   } catch (e) {
     console.error("No se pudo generar el tema", e);
-    await col.games().updateOne({ code }, { $set: { generating: false } });
+    // Sin esto, quien arranca la partida no ve nada y parece colgada.
+    await col.games().updateOne({ code }, { $set: { generating: false, topicError: "La IA no respondió y no salió el tema. Probá de nuevo; si sigue, revisá que la clave de IA tenga saldo." } });
   }
 }
 
