@@ -28,7 +28,7 @@ let db: Db;
 export async function connect() {
   const client = new MongoClient(env.mongoUri);
   await client.connect();
-  db = client.db();
+  db = client.db(process.env.MONGODB_DB ?? "resumilo");
   await Promise.all([
     col.users().createIndex({ email: 1 }, { unique: true }),
     col.codes().createIndex({ expiresAt: 1 }, { expireAfterSeconds: 0 }),
