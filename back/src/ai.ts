@@ -1,10 +1,67 @@
 import Anthropic from "@anthropic-ai/sdk";
+import OpenAI from "openai";
 import { z } from "zod";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
+import { zodTextFormat } from "openai/helpers/zod";
 import { env } from "./env.js";
 import type { Topic, Sub, Player } from "./db.js";
 
-const client = new Anthropic();
+type Effort = "low" | "medium" | "high";
+type Provider = "claude" | "gpt";
+
+// Usa la IA que tenga clave cargada. Si están las dos, va primero la elegida
+// en AI_PROVIDER (o Claude) y si falla prueba con la otra.
+function providers(): Provider[] {
+  const has: Record<Provider, boolean> = { claude: !!env.anthropicKey, gpt: !!env.openaiKey };
+  const first: Provider = env.aiProvider === "gpt" || (!has.claude && has.gpt) ? "gpt" : "claude";
+  const order: Provider[] = first === "gpt" ? ["gpt", "claude"] : ["claude", "gpt"];
+  const list = order.filter((p) => has[p]);
+  if (!list.length) throw new Error("Falta ANTHROPIC_API_KEY u OPENAI_API_KEY");
+  return list;
+}
+
+let claude: Anthropic | undefined;
+let gpt: OpenAI | undefined;
+
+// Si Claude rechaza un pedido, la API reintenta sola con otro modelo.
+async function askClaude<T extends z.ZodType>(schema: T, prompt: string, effort: Effort) {
+  claude ??= new Anthropic({ apiKey: env.anthropicKey });
+  const res = await claude.beta.messages.parse({
+    model: env.model,
+    max_tokens: 16000,
+    betas: ["server-side-fallback-2026-07-01"],
+    fallbacks: "default",
+    output_config: { effort, format: betaZodOutputFormat(schema) },
+    messages: [{ role: "user", content: prompt }],
+  });
+  if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error(`Claude sin respuesta útil (${res.stop_reason})`);
+  return res.parsed_output as z.infer<T>;
+}
+
+async function askGpt<T extends z.ZodType>(schema: T, prompt: string, effort: Effort) {
+  gpt ??= new OpenAI({ apiKey: env.openaiKey });
+  const res = await gpt.responses.parse({
+    model: env.openaiModel,
+    reasoning: { effort },
+    input: prompt,
+    text: { format: zodTextFormat(schema, "respuesta") },
+  });
+  if (!res.output_parsed) throw new Error("GPT sin respuesta útil");
+  return res.output_parsed as z.infer<T>;
+}
+
+async function ask<T extends z.ZodType>(schema: T, prompt: string, effort: Effort) {
+  let last: unknown;
+  for (const p of providers()) {
+    try {
+      return p === "claude" ? await askClaude(schema, prompt, effort) : await askGpt(schema, prompt, effort);
+    } catch (e) {
+      console.error(`IA ${p} falló:`, e instanceof Error ? e.message : e);
+      last = e;
+    }
+  }
+  throw last;
+}
 
 const CATS = [
   "misterios y creepypastas de internet", "leyendas urbanas", "efectos y sesgos psicológicos",
@@ -13,20 +70,6 @@ const CATS = [
   "cultura pop y fenómenos virales", "curiosidades del cuerpo humano", "inventos con historia rara",
   "mitos argentinos y latinoamericanos",
 ];
-
-// Si Claude rechaza un pedido, la API reintenta sola con otro modelo.
-async function ask<T extends z.ZodType>(schema: T, prompt: string, effort: "low" | "medium" | "high") {
-  const res = await client.beta.messages.parse({
-    model: env.model,
-    max_tokens: 16000,
-    betas: ["server-side-fallback-2026-07-01"],
-    fallbacks: "default",
-    output_config: { effort, format: betaZodOutputFormat(schema) },
-    messages: [{ role: "user", content: prompt }],
-  });
-  if (res.stop_reason === "refusal" || !res.parsed_output) throw new Error(`Sin respuesta útil (${res.stop_reason})`);
-  return res.parsed_output as z.infer<T>;
-}
 
 const TopicSchema = z.object({ categoria: z.string(), tema: z.string(), texto: z.string(), pista: z.string() });
 

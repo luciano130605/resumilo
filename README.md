@@ -22,7 +22,7 @@ Necesitás Node 20 o más y una base de MongoDB (local o un cluster gratis de At
 cd back
 cp .env.example .env      # completá MONGODB_URI
 npm install
-ant auth login            # o poné ANTHROPIC_API_KEY en .env
+# poné ANTHROPIC_API_KEY u OPENAI_API_KEY en .env
 npm run dev               # http://localhost:4000
 
 # Front (otra terminal)
@@ -38,11 +38,16 @@ Sin `RESEND_API_KEY`, el código de login se imprime en la consola del backend.
 
 | Variable | Para qué |
 |---|---|
-| `MONGODB_URI` | Conexión a MongoDB (incluí el nombre de la base, por ejemplo `/resumilo`) |
+| `MONGODB_URI` | Conexión a MongoDB. Los datos van a la base `resumilo` (cambiala con `MONGODB_DB`) |
 | `AUTH_SECRET` | Frase larga al azar para proteger códigos y sesiones (Render la genera sola) |
 | `FRONT_URL` | URL del front, para CORS. Podés poner varias separadas por coma |
-| `ANTHROPIC_API_KEY` | Clave de la API de Anthropic (se cobra por uso) |
+| `ANTHROPIC_API_KEY` | Clave de la API de Anthropic, para corregir con Claude (se cobra por uso) |
 | `ANTHROPIC_MODEL` | Por defecto `claude-opus-5-5` |
+| `OPENAI_API_KEY` | Clave de la API de OpenAI, para corregir con GPT (se cobra por uso) |
+| `OPENAI_MODEL` | Por defecto `gpt-6.2-sol` |
+| `AI_PROVIDER` | Opcional: `claude` o `gpt`, cuál va primero si cargaste las dos claves |
+
+Alcanza con una de las dos claves. Si están las dos, usa primero Claude (o la que diga `AI_PROVIDER`) y si falla prueba con la otra.
 | `RESEND_API_KEY` | Clave de Resend para mandar los mails |
 | `MAIL_FROM` | Remitente, con un dominio verificado en Resend |
 
