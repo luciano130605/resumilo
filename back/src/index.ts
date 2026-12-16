@@ -1,0 +1,23 @@
+import express from "express";
+import cors from "cors";
+import { env } from "./env.js";
+import { connect } from "./db.js";
+import { authRouter } from "./auth.js";
+import { gamesRouter } from "./games.js";
+
+const app = express();
+app.set("trust proxy", 1);
+app.use(cors({ origin: env.frontUrl.split(",").map((s) => s.trim()) }));
+app.use(express.json({ limit: "64kb" }));
+
+app.get("/health", (_req, res) => res.json({ ok: true }));
+app.use("/auth", authRouter);
+app.use("/games", gamesRouter);
+
+app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  console.error(err);
+  res.status(500).json({ error: "Algo falló de nuestro lado." });
+});
+
+await connect();
+app.listen(env.port, () => console.log(`Resumilo back en http://localhost:${env.port}`));

@@ -1,0 +1,26 @@
+services:
+  - type: web
+    name: resumilo-back
+    runtime: node
+    rootDir: back
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: AUTH_SECRET
+        generateValue: true
+      - key: ANTHROPIC_MODEL
+        value: claude-opus-5-5
+      - key: MONGODB_URI
+        sync: false
+      - key: FRONT_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: MAIL_FROM
+        sync: false
