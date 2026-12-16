@@ -8,7 +8,8 @@ import { safeErr } from "./keys.js";
 
 const app = express();
 app.set("trust proxy", 1);
-app.use(cors({ origin: env.frontUrl.split(",").map((s) => s.trim()) }));
+const origins = new Set([...env.frontUrl.split(",").map((s) => s.trim()), "https://resumilo.lucianodelapena.com"]);
+app.use(cors({ origin: [...origins] }));
 app.use(express.json({ limit: "64kb" }));
 
 app.get("/health", (_req, res) => res.json({ ok: true }));
