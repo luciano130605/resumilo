@@ -6,6 +6,7 @@ export const env = {
   model: process.env.ANTHROPIC_MODEL ?? "claude-opus-5-5",
   keysSecret: process.env.KEYS_SECRET ?? "",
   openaiModel: process.env.OPENAI_MODEL ?? "gpt-6.2-sol",
+  geminiModel: process.env.GEMINI_MODEL ?? "gemini-3.8-flash",
   resendKey: process.env.RESEND_API_KEY ?? "",
   mailFrom: process.env.MAIL_FROM ?? "Resumilo <codigo@lucianodelapena.com>",
   isProd: process.env.NODE_ENV === "production",

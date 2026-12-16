@@ -334,7 +334,7 @@ function KeyCard({ game, onSaved }: { game: GameView; onSaved: (g: GameView) => 
   if (game.aiKey) return (
     <section className="card">
       <p className="lbl">Clave de IA de la partida</p>
-      <div className="keyok"><span>Cargada: {game.aiKey.provider === "claude" ? "Claude (Anthropic)" : "GPT (OpenAI)"}</span>
+      <div className="keyok"><span>Cargada: {{ claude: "Claude (Anthropic)", gpt: "GPT (OpenAI)", gemini: "Gemini (Google)" }[game.aiKey.provider]}</span>
         <button className="link" disabled={busy} onClick={() => call("DELETE")}>Borrar</button></div>
       {err && <p className="warn">{err}</p>}
       <p className="note">Solo la usa esta partida. Se borra sola al terminar o a las 6 horas.</p>
@@ -345,9 +345,9 @@ function KeyCard({ game, onSaved }: { game: GameView; onSaved: (g: GameView) => 
       <label className="lbl" htmlFor="ak">Clave de IA de la partida</label>
       {err && <div className="err" role="alert">{err}</div>}
       <input id="ak" className="field" type="password" autoComplete="off" autoCapitalize="off" spellCheck={false} value={key}
-        onChange={(e) => setKey(e.target.value)} placeholder="sk-… o sk-ant-…" />
+        onChange={(e) => setKey(e.target.value)} placeholder="sk-…, sk-ant-… o AIza…" />
       <button className="big" disabled={busy || key.trim().length < 20}>{busy ? "Comprobando…" : "Guardar clave"}</button>
-      <p className="note">De OpenAI o de Anthropic. Se guarda cifrada, nadie de la partida la ve y se borra sola al terminar o a las 6 horas. Las rondas gastan de tu saldo.</p>
+      <p className="note">De OpenAI, Anthropic o Gemini. Se guarda cifrada, nadie de la partida la ve y se borra sola al terminar o a las 6 horas. Las rondas gastan de tu saldo.</p>
     </form>
   );
 }

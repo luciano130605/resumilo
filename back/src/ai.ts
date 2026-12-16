@@ -38,9 +38,34 @@ async function askGpt<T extends z.ZodType>(key: string, schema: T, prompt: strin
   return res.output_parsed as z.infer<T>;
 }
 
+// Gemini por REST: pide JSON con el esquema de zod y lo valida al volver.
+async function askGemini<T extends z.ZodType>(key: string, schema: T, prompt: string) {
+  const { $schema: _drop, ...jsonSchema } = z.toJSONSchema(schema) as Record<string, unknown>;
+  const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(env.geminiModel)}:generateContent`, {
+    method: "POST",
+    headers: { "x-goog-api-key": key, "Content-Type": "application/json" },
+    body: JSON.stringify({
+      contents: [{ role: "user", parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: "application/json", responseJsonSchema: jsonSchema },
+    }),
+    signal: AbortSignal.timeout(120_000),
+  });
+  const data: any = await r.json().catch(() => ({}));
+  if (!r.ok) {
+    const bad = r.status === 400 && /API_KEY_INVALID|API key not valid/i.test(JSON.stringify(data));
+    throw Object.assign(new Error(`Gemini ${r.status}: ${data?.error?.message ?? ""}`), { status: bad ? 401 : r.status });
+  }
+  const text = (data?.candidates?.[0]?.content?.parts ?? []).map((p: any) => p?.text ?? "").join("");
+  const parsed = schema.safeParse(JSON.parse(text || "null"));
+  if (!parsed.success) throw new Error(`Gemini sin respuesta útil (${data?.candidates?.[0]?.finishReason ?? "?"})`);
+  return parsed.data as z.infer<T>;
+}
+
 async function ask<T extends z.ZodType>(cred: Cred, schema: T, prompt: string, effort: Effort) {
   try {
-    return cred.provider === "claude" ? await askClaude(cred.key, schema, prompt, effort) : await askGpt(cred.key, schema, prompt, effort);
+    return cred.provider === "claude" ? await askClaude(cred.key, schema, prompt, effort)
+      : cred.provider === "gpt" ? await askGpt(cred.key, schema, prompt, effort)
+      : await askGemini(cred.key, schema, prompt);
   } catch (e) {
     console.error(`IA ${cred.provider} falló:`, safeErr(e));
     throw new AiError(e);

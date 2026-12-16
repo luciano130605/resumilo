@@ -5,7 +5,7 @@ import { env } from "./env.js";
 
 // Claves de IA por partida. Se guardan cifradas (AES-256-GCM) con una llave que vive
 // solo en el servidor, atadas al código de la partida, y nunca se devuelven al navegador.
-export type Provider = "claude" | "gpt";
+export type Provider = "claude" | "gpt" | "gemini";
 export type StoredKey = { provider: Provider; iv: string; tag: string; data: string; expiresAt: Date };
 export type Cred = { provider: Provider; key: string };
 
@@ -16,6 +16,7 @@ const master = Buffer.from(crypto.hkdfSync("sha256", env.keysSecret || env.authS
 export function providerOf(key: string): Provider | null {
   if (/^sk-ant-[\w-]{20,}$/.test(key)) return "claude";
   if (/^sk-[\w-]{20,}$/.test(key)) return "gpt";
+  if (/^AIza[\w-]{30,}$/.test(key)) return "gemini";
   return null;
 }
 
@@ -44,7 +45,15 @@ export async function check(c: Cred): Promise<"ok" | "invalid" | "unknown"> {
   try {
     const opts = { apiKey: c.key, timeout: 10_000, maxRetries: 0 };
     if (c.provider === "claude") await new Anthropic(opts).models.list({ limit: 1 });
-    else await new OpenAI(opts).models.list();
+    else if (c.provider === "gpt") await new OpenAI(opts).models.list();
+    else {
+      const r = await fetch("https://generativelanguage.googleapis.com/v1beta/models?pageSize=1", {
+        headers: { "x-goog-api-key": c.key }, signal: AbortSignal.timeout(10_000),
+      });
+      // Google responde 400 (API_KEY_INVALID) a una clave mala.
+      if (r.status === 400 || r.status === 401 || r.status === 403) return "invalid";
+      if (!r.ok) return "unknown";
+    }
     return "ok";
   } catch (e: any) {
     return e?.status === 401 || e?.status === 403 ? "invalid" : "unknown";

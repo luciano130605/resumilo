@@ -1,10 +1,10 @@
 # Resumilo
 
-Juego de resúmenes contra reloj. Sale un tema al azar (efecto Mandela, el experimento ruso del sueño, leyendas urbanas, misterios de internet…), cada jugador lo resume desde su celular y la IA (Claude o GPT) corrige: nota, comentario y una estimación de si el resumen parece escrito por una IA. Buscar en Google vale; usar una IA, no. Pegar texto está bloqueado.
+Juego de resúmenes contra reloj. Sale un tema al azar (efecto Mandela, el experimento ruso del sueño, leyendas urbanas, misterios de internet…), cada jugador lo resume desde su celular y la IA (Claude, GPT o Gemini) corrige: nota, comentario y una estimación de si el resumen parece escrito por una IA. Buscar en Google vale; usar una IA, no. Pegar texto está bloqueado.
 
 - **Cuentas:** entrás con tu mail y un código de 6 números que te llega por mail. Sin contraseñas.
 - **Partidas:** se crea una sala con código de 6 caracteres y un link `/j/CODIGO` para compartir. Hasta 8 jugadores.
-- **Clave de IA por partida:** quien crea la partida carga su clave de OpenAI o de Anthropic. Sirve solo para esa partida y sus jugadores. Ver "La clave de IA" más abajo.
+- **Clave de IA por partida:** quien crea la partida carga su clave de OpenAI, Anthropic o Gemini. Sirve solo para esa partida y sus jugadores. Ver "La clave de IA" más abajo.
 - **"Parece IA" es una estimación, no una prueba.** Escribir bien no es motivo para sospechar.
 
 ## Estructura
@@ -12,7 +12,7 @@ Juego de resúmenes contra reloj. Sale un tema al azar (efecto Mandela, el exper
 | Carpeta | Qué es | Dónde vive |
 |---|---|---|
 | `front/` | Vite + React + TypeScript | Vercel |
-| `back/` | Node + Express + TypeScript, MongoDB, Claude o GPT, Resend | Render (`render.yaml`) |
+| `back/` | Node + Express + TypeScript, MongoDB, Claude, GPT o Gemini, Resend | Render (`render.yaml`) |
 
 ## Correrlo en tu compu
 
@@ -44,6 +44,7 @@ Sin `RESEND_API_KEY`, el código de login se imprime en la consola del backend.
 | `KEYS_SECRET` | Frase larga al azar para cifrar las claves de IA de las partidas (Render la genera sola; si falta, se deriva de `AUTH_SECRET`) |
 | `ANTHROPIC_MODEL` | Modelo de Claude. Por defecto `claude-opus-5-5` |
 | `OPENAI_MODEL` | Modelo de GPT. Por defecto `gpt-6.2-sol` |
+| `GEMINI_MODEL` | Modelo de Gemini. Por defecto `gemini-3.8-flash` |
 | `RESEND_API_KEY` | Clave de Resend para mandar los mails |
 | `MAIL_FROM` | Remitente, con un dominio verificado en Resend |
 
