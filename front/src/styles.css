@@ -117,3 +117,10 @@ background-image:repeating-linear-gradient(180deg,transparent 0 26.2px,var(--lin
 .kact{display:flex;gap:14px}
 .kact .link{min-height:44px}
 .mono{font-family:ui-monospace,Menlo,monospace;font-size:14px}
+.install{display:flex;gap:14px;align-items:flex-start}
+.install img{flex:none;border-radius:12px}
+.install-txt{flex:1}
+.install-act{display:flex;gap:16px;align-items:center}
+.big.small{width:auto;min-height:46px;font-size:16px;padding:0 22px}
+.install-act .link{min-height:44px}
+@media (display-mode: standalone){.full.center{padding-top:env(safe-area-inset-top)}.hero{padding-top:calc(28px + env(safe-area-inset-top))}.band{padding-top:calc(20px + env(safe-area-inset-top))}}

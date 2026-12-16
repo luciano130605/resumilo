@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api, ApiError, token, PROVIDER_NAME, type GameSummary, type GameView, type KeysView, type Meta, type Provider, type Result, type Settings, type User } from "./api";
 import { Art } from "./Art";
+import { InstallCard } from "./install";
 
 // --- Rutas simples: "/", "/j/CODIGO" (link para unirse) y "/p/CODIGO" (partida) ---
 function usePath() {
@@ -176,6 +177,7 @@ function Home({ user, go, logout }: { user: User; go: (p: string) => void; logou
       </div></header>
       <main><div className="wrap">
         {err && <div className="err" role="alert">{err}</div>}
+        <InstallCard />
         <form className="card stack" onSubmit={joinGo}>
           <p className="lbl">Unirme con código o link</p>
           <input className="field code-in" value={join} onChange={(e) => setJoin(e.target.value)} placeholder="ABC123" autoCapitalize="characters" />
@@ -246,7 +248,9 @@ function GameScreen({ code, autoJoin, user, go }: { code: string; autoJoin: bool
       if (alive && r && !r.joined && autoJoin && !triedJoin.current) { triedJoin.current = true; await doJoin(); }
     })();
     const t = setInterval(() => { if (document.visibilityState === "visible") load(); }, 2000);
-    return () => { alive = false; clearInterval(t); };
+    const back = () => { if (document.visibilityState === "visible") load(); };
+    document.addEventListener("visibilitychange", back);
+    return () => { alive = false; clearInterval(t); document.removeEventListener("visibilitychange", back); };
   }, [load, doJoin, autoJoin]);
 
   const act = async (path: string, body?: unknown) => {
